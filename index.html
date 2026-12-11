@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#4caf50">
+  <title>Silencio – Lautstärke-Ampel</title>
+
+  <style>
+    :root {
+      --green: #4caf50;
+      --yellow: #f6c945;
+      --red: #e5484d;
+      --page-color: var(--green);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      min-height: 100%;
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #1b1b1b;
+    }
+
+    body {
+      background: var(--page-color);
+      transition: background-color 0.5s ease;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: min(100%, 1100px);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding:
+        max(16px, env(safe-area-inset-top))
+        max(16px, env(safe-area-inset-right))
+        max(16px, env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+    }
+
+    #home,
+    #settings {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    #settings {
+      display: none;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.5rem, 4vw, 2.2rem);
+    }
+
+    #hearts {
+      flex: 1;
+      min-height: 1.4em;
+      text-align: right;
+      font-size: clamp(1.4rem, 4vw, 2.2rem);
+      letter-spacing: 2px;
+      overflow-wrap: anywhere;
+    }
+
+    .card {
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+    }
+
+    button {
+      padding: 0.7em 1.1em;
+      border: 0;
+      border-radius: 10px;
+      background: #263238;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:hover:not(:disabled) {
+      background: #37474f;
+    }
+
+    button.secondary {
+      border: 2px solid #263238;
+      background: #fff;
+      color: #263238;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .stat {
+      font-size: 1.05rem;
+    }
+
+    .stat b {
+      font-size: 1.4rem;
+    }
+
+    #chartWrap {
+      width: 100%;
+      height: clamp(220px, 42vh, 420px);
+    }
+
+    #chart {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 8px;
+    }
+
+    .slider-controls {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .slider-area {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .slider-area input[type="range"] {
+      display: block;
+      width: 100%;
+      margin: 8px 0;
+    }
+
+    .transport-controls {
+      display: none;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    input[type="range"] {
+      accent-color: #263238;
+    }
+
+    #msg {
+      font-weight: 600;
+    }
+
+    #msg[hidden] {
+      display: none;
+    }
+
+    .field {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px 14px;
+      padding: 10px 0;
+      border-bottom: 1px solid #ccc;
+    }
+
+    .field:last-child {
+      border-bottom: 0;
+    }
+
+    .field label {
+      font-weight: 600;
+    }
+
+    .field input[type="number"] {
+      width: 7em;
+      padding: 0.4em;
+      border: 1px solid #888;
+      border-radius: 6px;
+      font: inherit;
+    }
+
+    .field input[type="range"] {
+      width: min(240px, 38vw);
+    }
+
+    .field small {
+      grid-column: 1 / -1;
+      color: #555;
+    }
+
+    @media (max-width: 560px) {
+      .slider-controls {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .transport-controls {
+        justify-content: flex-end;
+      }
+
+      .field {
+        grid-template-columns: 1fr;
+      }
+
+      .field input[type="range"] {
+        width: 100%;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      body {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="app">
+    <main id="home">
+      <header>
+        <h1>🚦 Silencio</h1>
+        <div id="hearts" aria-label="Verdiente Herzchen"></div>
+        <button class="secondary" id="btnSettings" type="button">⚙ Einstellungen</button>
+      </header>
+
+      <section class="card status-row" aria-live="polite">
+        <div class="stat">Median: <b id="medVal">–</b> dB</div>
+        <div class="stat" id="counterBox">Ruhig: <b id="pct">0</b> %</div>
+        <button id="btnStart" type="button">🎤 Mikrofon starten</button>
+      </section>
+
+      <div id="msg" class="card" role="status" hidden></div>
+
+      <section class="card" aria-label="Lautstärke-Diagramm">
+        <div id="chartWrap">
+          <canvas id="chart"></canvas>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="slider-controls">
+          <div class="slider-area">
+            <label for="boost">
+              <b>Schwellenwerte anheben:</b>
+              <span id="boostVal">0</span> %
+            </label>
+            <input type="range" id="boost" min="0" max="100" step="any" value="0">
+            <div id="thrInfo" style="font-size: 0.9rem; color: #444"></div>
+          </div>
+
+          <div class="transport-controls" id="transportControls">
+            <button class="secondary" id="btnPause" type="button" disabled>⏸ Pause</button>
+            <button id="btnStop" type="button" disabled>⏹ Stopp</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section id="settings">
+      <header>
+        <h1>⚙ Einstellungen</h1>
+        <button id="btnBack" type="button">← Zurück</button>
+      </header>
+
+      <div class="card">
+        <div class="field">
+          <label for="sWindow">Dauer des Messfensters (Sekunden)</label>
+          <input type="number" id="sWindow" min="3" max="120" step="1">
+        </div>
+
+        <div class="field">
+          <label for="sLow">Unterer Schwellenwert (dB)</label>
+          <input type="number" id="sLow" min="-100" max="-1" step="1">
+        </div>
+
+        <div class="field">
+          <label for="sHigh">Oberer Schwellenwert (dB)</label>
+          <input type="number" id="sHigh" min="-100" max="0" step="1">
+        </div>
+
+        <div class="field">
+          <label for="sSpan">Abbildungsdauer des Diagramms (Minuten)</label>
+          <input type="number" id="sSpan" min="1" max="60" step="1">
+        </div>
+
+        <div class="field">
+          <label for="sSound">Alarmton einschalten</label>
+          <input type="checkbox" id="sSound">
+        </div>
+
+        <div class="field">
+          <label for="sVol">Lautstärke des Sounds</label>
+          <input type="range" id="sVol" min="0" max="1" step="0.01">
+        </div>
+
+        <div class="field">
+          <span>MP3-Alarmton</span>
+          <button class="secondary" id="btnTest" type="button">🔔 Klang testen</button>
+        </div>
+
+        <div class="field">
+          <label for="sCounter">Zähler einschalten</label>
+          <input type="checkbox" id="sCounter">
+        </div>
+
+        <div class="field">
+          <label for="btnCal">Kalibrierung</label>
+          <button id="btnCal" type="button">Messen (15 s)</button>
+          <small id="calOut">Mikrofon starten und dann die Kalibrierung ausführen.</small>
+        </div>
+
+        <div class="field">
+          <span>Einstellungen zurücksetzen</span>
+          <button class="secondary" id="btnReset" type="button">Standardwerte</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    "use strict";
+
+    /* Grundeinstellungen */
+    const DEFAULTS = {
+      window: 15,
+      low: -50,
+      high: -40,
+      span: 10,
+      sound: true,
+      vol: 0.6,
+      counter: true
+    };
+
+    const HYST = 1.5;
+    const SAMPLE_MS = 100;
+    const ALARM_AFTER_MS = 60000;
+    const HEART_EVERY_MS = 300000;
+    const DB_MIN = -80;
+    const DB_MAX = -20;
+
+    const COLORS = {
+      green: "#4caf50",
+      yellow: "#f6c945",
+      red: "#e5484d"
+    };
+
+    const $ = id => document.getElementById(id);
+
+    function clamp(value, min, max) {
+      return Math.min(max, Math.max(min, value));
+    }
+
+    function loadConfig() {
+      try {
+        const stored = JSON.parse(localStorage.getItem("silencio") || "{}");
+        return { ...DEFAULTS, ...stored };
+      } catch {
+        return { ...DEFAULTS };
+      }
+    }
+
+    let cfg = loadConfig();
+    let boost = 0;
+
+    /*
+     * Werte werden unabhängig begrenzt.
+     * Wichtig: Diese Funktion ändert niemals den jeweils anderen Schwellenwert.
+     */
+    function normalizeConfig() {
+      cfg.window = clamp(Number(cfg.window) || DEFAULTS.window, 3, 120);
+      cfg.low = clamp(Number(cfg.low) || DEFAULTS.low, -100, 0);
+      cfg.high = clamp(Number(cfg.high) || DEFAULTS.high, -100, 0);
+      cfg.span = clamp(Number(cfg.span) || DEFAULTS.span, 1, 60);
+      cfg.vol = clamp(Number(cfg.vol) || 0, 0, 1);
+      cfg.sound = Boolean(cfg.sound);
+      cfg.counter = Boolean(cfg.counter);
+    }
+
+    normalizeConfig();
+
+    function saveConfig() {
+      try {
+        localStorage.setItem("silencio", JSON.stringify(cfg));
+      } catch {
+        // Die Anwendung funktioniert auch ohne localStorage weiter.
+      }
+    }
+
+    /* Mikrofon- und Messzustand */
+    let audioCtx = null;
+    let analyser = null;
+    let audioBuffer = null;
+    let micStream = null;
+    let micSource = null;
+    let sampleTimer = null;
+    let tickTimer = null;
+    let running = false;
+
+    /* Zeit wird während einer Pause eingefroren. */
+    let activeElapsed = 0;
+    let runStartedAt = null;
+
+    let samples = [];
+    let history = [];
+    let state = "green";
+    let redSince = null;
+    let lastAlarmAt = null;
+    let lastTickAt = null;
+    let lastMedian = null;
+
+    /* Herzchen: ruhige Laufzeit und einmaliger Abzug pro Überschreitung. */
+    let hearts = 0;
+    let calmRunMs = 0;
+    let calmHeartsAwarded = 0;
+    let rewardAboveLower = false;
+
+    let counterTotalMs = 0;
+    let counterCalmMs = 0;
+    let calibrating = null;
+
+    /* MP3-Datei liegt im selben Ordner wie index.html. */
+    const alarmAudio = new Audio("./alarm.mp3");
+    alarmAudio.preload = "auto";
+
+    function appNow() {
+      return activeElapsed + (
+        running && runStartedAt !== null
+          ? performance.now() - runStartedAt
+          : 0
+      );
+    }
+
+    function thresholds() {
+      const factor = 1 - boost / 100;
+      return {
+        low: cfg.low * factor,
+        high: cfg.high * factor
+      };
+    }
+
+    function orderedThresholds() {
+      const values = thresholds();
+      return {
+        low: Math.min(values.low, values.high),
+        high: Math.max(values.low, values.high)
+      };
+    }
+
+    function median(values) {
+      if (!values.length) return null;
+
+      const sorted = [...values].sort((a, b) => a - b);
+      const middle = Math.floor(sorted.length / 2);
+
+      return sorted.length % 2
+        ? sorted[middle]
+        : (sorted[middle - 1] + sorted[middle]) / 2;
+    }
+
+    function showMessage(text) {
+      $("msg").textContent = text;
+      $("msg").hidden = false;
+    }
+
+    async function startMic() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showMessage("Dieser Browser kann das Mikrofon nicht verwenden. Bitte HTTPS oder localhost nutzen.");
+        return;
+      }
+
+      try {
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          }
+        });
+
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        await audioCtx.resume();
+
+        micSource = audioCtx.createMediaStreamSource(micStream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        audioBuffer = new Float32Array(analyser.fftSize);
+        micSource.connect(analyser);
+
+        activeElapsed = 0;
+        runStartedAt = performance.now();
+        running = true;
+        lastTickAt = appNow();
+
+        $("btnStart").hidden = true;
+        $("transportControls").style.display = "flex";
+        $("btnPause").disabled = false;
+        $("btnPause").textContent = "⏸ Pause";
+        $("btnStop").disabled = false;
+        $("msg").hidden = true;
+
+        sampleTimer = setInterval(sample, SAMPLE_MS);
+        tickTimer = setInterval(tick, 1000);
+      } catch (error) {
+        if (micStream) {
+          micStream.getTracks().forEach(track => track.stop());
+          micStream = null;
+        }
+        showMessage(
+          "Mikrofon nicht verfügbar: " + error.message +
+          " (HTTPS oder localhost erforderlich; Mikrofonzugriff erlauben.)"
+        );
+      }
+    }
+
+    /* RMS-Messung in relative dB umrechnen und im Messfenster halten. */
+    function sample() {
+      if (!running || !analyser || !audioBuffer) return;
+
+      analyser.getFloatTimeDomainData(audioBuffer);
+
+      let sumSquares = 0;
+      for (const value of audioBuffer) {
+        sumSquares += value * value;
+      }
+
+      const rms = Math.sqrt(sumSquares / audioBuffer.length);
+      const db = 20 * Math.log10(rms || 1e-9);
+      const now = appNow();
+
+      samples.push({ t: now, v: db });
+
+      const cutoff = now - cfg.window * 1000;
+      while (samples.length && samples[0].t < cutoff) {
+        samples.shift();
+      }
+
+      if (calibrating) {
+        calibrating.values.push(db);
+      }
+    }
+
+    /* Ampelzustand mit Hysterese; bei vertauschten Grenzen werden diese
+       nur für die Ampel und die Diagrammzonen sortiert, nicht in den
+       Einstellungen verändert. */
+    function updateState(value) {
+      const { low, high } = orderedThresholds();
+
+      if (state === "green") {
+        if (value > high + HYST) state = "red";
+        else if (value > low + HYST) state = "yellow";
+      } else if (state === "yellow") {
+        if (value > high + HYST) state = "red";
+        else if (value < low - HYST) state = "green";
+      } else if (state === "red") {
+        if (value < low - HYST) state = "green";
+        else if (value < high - HYST) state = "yellow";
+      }
+    }
+
+    function updateHearts(med, low, delta) {
+      if (med > low) {
+        // Pro zusammenhängender Überschreitung wird höchstens ein Herz abgezogen.
+        if (!rewardAboveLower) {
+          hearts = Math.max(0, hearts - 1);
+          rewardAboveLower = true;
+        }
+
+        // Für das nächste Herz ist eine neue, zusammenhängende Ruhephase nötig.
+        calmRunMs = 0;
+        calmHeartsAwarded = 0;
+        return;
+      }
+
+      if (med < low) {
+        // Erst deutlich unter der Schwelle wird eine neue Überschreitung scharfgeschaltet.
+        if (med < low - HYST) {
+          rewardAboveLower = false;
+        }
+
+        calmRunMs += delta;
+        const earned = Math.floor(calmRunMs / HEART_EVERY_MS);
+
+        if (earned > calmHeartsAwarded) {
+          hearts += earned - calmHeartsAwarded;
+          calmHeartsAwarded = earned;
+        }
+
+        return;
+      }
+
+      // Exakt auf der Schwelle zählt weder als ruhig noch als Überschreitung.
+      calmRunMs = 0;
+      calmHeartsAwarded = 0;
+    }
+
+    function tick() {
+      if (!running || !samples.length) return;
+
+      const now = appNow();
+      const med = median(samples.map(point => point.v));
+      if (med === null) return;
+
+      const delta = lastTickAt === null
+        ? 0
+        : Math.max(0, now - lastTickAt);
+
+      lastTickAt = now;
+      lastMedian = med;
+      history.push({ t: now, v: med });
+
+      const historyCutoff = now - 60 * 60 * 1000;
+      while (history.length && history[0].t < historyCutoff) {
+        history.shift();
+      }
+
+      updateState(med);
+
+      const { low } = thresholds();
+      updateHearts(med, low, delta);
+
+      // Zeitanteil unter dem unteren Schwellenwert.
+      if (cfg.counter && delta > 0) {
+        counterTotalMs += delta;
+        if (med < low) {
+          counterCalmMs += delta;
+        }
+      }
+
+      // Alarm nach einer durchgehenden Minute im roten Zustand.
+      if (state === "red") {
+        if (redSince === null) redSince = now;
+
+        if (
+          cfg.sound &&
+          now - redSince >= ALARM_AFTER_MS &&
+          (lastAlarmAt === null || now - lastAlarmAt >= ALARM_AFTER_MS)
+        ) {
+          playAlarm();
+          lastAlarmAt = now;
+        }
+      } else {
+        redSince = null;
+        lastAlarmAt = null;
+      }
+
+      // Kalibrierzeit zählt nur aktive Messzeit.
+      if (calibrating) {
+        const elapsed = now - calibrating.startedAt;
+        const remaining = Math.max(0, Math.ceil((15000 - elapsed) / 1000));
+        $("calOut").textContent = `Messung läuft … noch ${remaining} s`;
+
+        if (elapsed >= 15000) {
+          finishCalibration();
+        }
+      }
+
+      render();
+    }
+
+    function playAlarm() {
+      alarmAudio.volume = cfg.vol;
+      alarmAudio.currentTime = 0;
+
+      alarmAudio.play().catch(error => {
+        console.warn("Der Alarmton konnte nicht abgespielt werden:", error);
+        showMessage("Der Alarmton konnte nicht abgespielt werden. Prüfe, ob alarm.mp3 neben index.html liegt.");
+      });
+    }
+
+    function pauseMic() {
+      if (!micStream) return;
+
+      if (running) {
+        // Laufzeit sichern. Während der Pause läuft appNow() nicht weiter.
+        activeElapsed += performance.now() - runStartedAt;
+        runStartedAt = null;
+        running = false;
+
+        clearInterval(sampleTimer);
+        clearInterval(tickTimer);
+        sampleTimer = null;
+        tickTimer = null;
+
+        micStream.getAudioTracks().forEach(track => {
+          track.enabled = false;
+        });
+
+        alarmAudio.pause();
+        alarmAudio.currentTime = 0;
+
+        $("btnPause").textContent = "▶ Weiter";
+        render();
+      } else {
+        micStream.getAudioTracks().forEach(track => {
+          track.enabled = true;
+        });
+
+        runStartedAt = performance.now();
+        running = true;
+        lastTickAt = appNow();
+
+        sampleTimer = setInterval(sample, SAMPLE_MS);
+        tickTimer = setInterval(tick, 1000);
+
+        $("btnPause").textContent = "⏸ Pause";
+      }
+    }
+
+    function stopMic() {
+      running = false;
+
+      clearInterval(sampleTimer);
+      clearInterval(tickTimer);
+      sampleTimer = null;
+      tickTimer = null;
+
+      if (micSource) {
+        micSource.disconnect();
+        micSource = null;
+      }
+
+      if (micStream) {
+        micStream.getTracks().forEach(track => track.stop());
+        micStream = null;
+      }
+
+      alarmAudio.pause();
+      alarmAudio.currentTime = 0;
+
+      analyser = null;
+      audioBuffer = null;
+      samples = [];
+      history = [];
+
+      activeElapsed = 0;
+      runStartedAt = null;
+      lastTickAt = null;
+      lastMedian = null;
+
+      state = "green";
+      redSince = null;
+      lastAlarmAt = null;
+
+      hearts = 0;
+      calmRunMs = 0;
+      calmHeartsAwarded = 0;
+      rewardAboveLower = false;
+
+      counterTotalMs = 0;
+      counterCalmMs = 0;
+      calibrating = null;
+      $("btnCal").disabled = false;
+      $("calOut").textContent = "Mikrofon starten und dann die Kalibrierung ausführen.";
+
+      $("btnStart").hidden = false;
+      $("transportControls").style.display = "none";
+      $("btnPause").disabled = true;
+      $("btnPause").textContent = "⏸ Pause";
+      $("btnStop").disabled = true;
+
+      render();
+    }
+
+    function drawChart() {
+      const canvas = $("chart");
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+
+      if (!width || !height) return;
+
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+
+      const context = canvas.getContext("2d");
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      context.clearRect(0, 0, width, height);
+
+      const left = 48;
+      const right = 12;
+      const top = 12;
+      const bottom = 28;
+      const plotWidth = Math.max(1, width - left - right);
+      const plotHeight = Math.max(1, height - top - bottom);
+      const plotBottom = top + plotHeight;
+
+      const y = db => {
+        const clipped = clamp(db, DB_MIN, DB_MAX);
+        return top + plotHeight * (1 - (clipped - DB_MIN) / (DB_MAX - DB_MIN));
+      };
+
+      const { low, high } = orderedThresholds();
+      const lowY = y(low);
+      const highY = y(high);
+
+      // Grün unten, Gelb in der Mitte, Rot oben.
+      context.fillStyle = "#c8e6c9";
+      context.fillRect(left, lowY, plotWidth, Math.max(0, plotBottom - lowY));
+
+      context.fillStyle = "#fff3b0";
+      context.fillRect(left, highY, plotWidth, Math.max(0, lowY - highY));
+
+      context.fillStyle = "#ffcdd2";
+      context.fillRect(left, top, plotWidth, Math.max(0, highY - top));
+
+      // Gitter und dB-Beschriftungen von -80 bis -20.
+      context.font = "12px system-ui, sans-serif";
+      context.fillStyle = "#333";
+      context.strokeStyle = "rgba(0, 0, 0, 0.16)";
+      context.lineWidth = 1;
+      context.textAlign = "right";
+      context.textBaseline = "middle";
+
+      for (let db = DB_MIN; db <= DB_MAX; db += 20) {
+        const lineY = y(db);
+        context.fillText(String(db), left - 7, lineY);
+        context.beginPath();
+        context.moveTo(left, lineY);
+        context.lineTo(left + plotWidth, lineY);
+        context.stroke();
+      }
+
+      // Zeitachse verwendet aktive Zeit und bleibt während der Pause stehen.
+      const spanMs = cfg.span * 60000;
+      const now = appNow();
+      const start = now - spanMs;
+      const steps = Math.min(cfg.span, 5);
+
+      context.textAlign = "center";
+      context.textBaseline = "top";
+
+      for (let i = 0; i <= steps; i++) {
+        const x = left + plotWidth * i / steps;
+        const minutesAgo = cfg.span * (1 - i / steps);
+        const label = i === steps
+          ? "jetzt"
+          : `-${Number(minutesAgo.toFixed(1))} min`;
+
+        context.fillText(label, x, plotBottom + 6);
+      }
+
+      // Medianlinie.
+      context.beginPath();
+      context.strokeStyle = "#1a237e";
+      context.lineWidth = 2.5;
+      context.lineJoin = "round";
+
+      let started = false;
+
+      for (const point of history) {
+        if (point.t < start) continue;
+
+        const x = left + plotWidth * (point.t - start) / spanMs;
+        const pointY = y(point.v);
+
+        if (!started) {
+          context.moveTo(x, pointY);
+          started = true;
+        } else {
+          context.lineTo(x, pointY);
+        }
+      }
+
+      context.stroke();
+    }
+
+    function render() {
+      const { low, high } = thresholds();
+
+      document.documentElement.style.setProperty("--page-color", COLORS[state]);
+      $("medVal").textContent = lastMedian === null ? "–" : lastMedian.toFixed(1);
+      $("hearts").textContent = "❤️".repeat(hearts);
+      $("counterBox").hidden = !cfg.counter;
+
+      const percent = counterTotalMs
+        ? Math.round(100 * counterCalmMs / counterTotalMs)
+        : 0;
+
+      $("pct").textContent = String(percent);
+      $("boostVal").textContent = String(Math.round(boost));
+
+      let thresholdText =
+        `Aktuelle Schwellen: ${low.toFixed(1)} dB / ${high.toFixed(1)} dB`;
+
+      if (low >= high) {
+        thresholdText += " — Hinweis: Der obere Schwellenwert sollte über dem unteren liegen.";
+      }
+
+      $("thrInfo").textContent = thresholdText;
+      drawChart();
+    }
+
+    function startCalibration() {
+      if (!running) {
+        $("calOut").textContent = "Bitte zuerst das Mikrofon starten und die Messung fortsetzen.";
+        return;
+      }
+
+      calibrating = {
+        startedAt: appNow(),
+        values: []
+      };
+
+      $("btnCal").disabled = true;
+      $("calOut").textContent = "Messung läuft … noch 15 s";
+    }
+
+    function finishCalibration() {
+      if (!calibrating) return;
+
+      const result = median(calibrating.values);
+      calibrating = null;
+      $("btnCal").disabled = false;
+
+      if (result === null) {
+        $("calOut").textContent = "Keine Messwerte erhalten. Bitte erneut versuchen.";
+        return;
+      }
+
+      $("calOut").textContent = `Gemessene Lautstärke: ${result.toFixed(1)} dB. `;
+
+      const applyButton = document.createElement("button");
+      applyButton.type = "button";
+      applyButton.className = "secondary";
+      applyButton.textContent = "Als unteren Schwellenwert übernehmen";
+
+      applyButton.addEventListener("click", () => {
+        cfg.low = clamp(Math.round(result + 3), -100, 0);
+        saveConfig();
+        loadForm();
+        render();
+      });
+
+      $("calOut").appendChild(applyButton);
+    }
+
+    const bindings = [
+      ["sWindow", "window", "number"],
+      ["sLow", "low", "number"],
+      ["sHigh", "high", "number"],
+      ["sSpan", "span", "number"],
+      ["sSound", "sound", "checkbox"],
+      ["sVol", "vol", "number"],
+      ["sCounter", "counter", "checkbox"]
+    ];
+
+    function loadForm() {
+      for (const [id, key, type] of bindings) {
+        if (type === "checkbox") {
+          $(id).checked = cfg[key];
+        } else {
+          $(id).value = cfg[key];
+        }
+      }
+    }
+
+    for (const [id, key, type] of bindings) {
+      $(id).addEventListener("input", () => {
+        if (type === "checkbox") {
+          cfg[key] = $(id).checked;
+        } else {
+          const value = Number.parseFloat($(id).value);
+          if (!Number.isFinite(value)) return;
+          cfg[key] = value;
+        }
+
+        // Nur den veränderten Einstellungswert begrenzen.
+        // Der jeweils andere Schwellenwert bleibt unverändert.
+        if (key === "window") cfg.window = clamp(cfg.window, 3, 120);
+        if (key === "low") cfg.low = clamp(cfg.low, -100, 0);
+        if (key === "high") cfg.high = clamp(cfg.high, -100, 0);
+        if (key === "span") cfg.span = clamp(cfg.span, 1, 60);
+        if (key === "vol") cfg.vol = clamp(cfg.vol, 0, 1);
+
+        if (key === "counter" && cfg.counter) {
+          counterTotalMs = 0;
+          counterCalmMs = 0;
+        }
+
+        saveConfig();
+        render();
+      });
+    }
+
+    function route() {
+      const settingsVisible = location.hash === "#settings";
+      $("home").style.display = settingsVisible ? "none" : "flex";
+      $("settings").style.display = settingsVisible ? "flex" : "none";
+
+      if (!settingsVisible) {
+        render();
+      }
+    }
+
+    $("btnStart").addEventListener("click", startMic);
+    $("btnPause").addEventListener("click", pauseMic);
+    $("btnStop").addEventListener("click", stopMic);
+
+    $("btnSettings").addEventListener("click", () => {
+      location.hash = "settings";
+    });
+
+    $("btnBack").addEventListener("click", () => {
+      location.hash = "";
+    });
+
+    $("btnTest").addEventListener("click", async () => {
+      try {
+        if (audioCtx) await audioCtx.resume();
+        playAlarm();
+      } catch (error) {
+        console.warn("Klangtest nicht möglich:", error);
+      }
+    });
+
+    $("btnCal").addEventListener("click", startCalibration);
+
+    $("btnReset").addEventListener("click", () => {
+      cfg = { ...DEFAULTS };
+      normalizeConfig();
+      saveConfig();
+      loadForm();
+      render();
+    });
+
+    $("boost").addEventListener("input", event => {
+      boost = Number.parseFloat(event.target.value) || 0;
+      render();
+    });
+
+    window.addEventListener("hashchange", route);
+    window.addEventListener("resize", drawChart);
+
+    loadForm();
+    route();
+    render();
+  </script>
+</body>
+</html>
