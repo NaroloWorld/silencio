@@ -508,6 +508,8 @@
         analyser.fftSize = 2048;
         audioBuffer = new Float32Array(analyser.fftSize);
         micSource.connect(analyser);
+        counterTotalMs = 0;
+        counterCalmMs = 0;
 
         activeElapsed = 0;
         runStartedAt = performance.now();
@@ -641,13 +643,16 @@
       const { low } = thresholds();
       updateHearts(med, low, delta);
 
-      // Zeitanteil unter dem unteren Schwellenwert.
-      if (cfg.counter && delta > 0) {
+       // Ruheanteil seit dem letzten Start.
+      // Die Messzeit wird auch dann erfasst, wenn die Anzeige
+      // zwischenzeitlich in den Einstellungen ausgeschaltet ist.
+      if (delta > 0) {
         counterTotalMs += delta;
         if (med < low) {
           counterCalmMs += delta;
         }
       }
+
 
       // Alarm nach einer durchgehenden Minute im roten Zustand.
       if (state === "red") {
@@ -1000,10 +1005,7 @@
         if (key === "span") cfg.span = clamp(cfg.span, 1, 60);
         if (key === "vol") cfg.vol = clamp(cfg.vol, 0, 1);
 
-        if (key === "counter" && cfg.counter) {
-          counterTotalMs = 0;
-          counterCalmMs = 0;
-        }
+       
 
         saveConfig();
         render();
